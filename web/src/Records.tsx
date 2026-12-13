@@ -397,6 +397,13 @@ function Register({ m }: { m: Extract<Modal, { type: "enroll" }> }) {
     [course, pick] = useState(m.q?.course_id || m.course_id || 0);
   const [values, update] = useState({ discount: 0, paid: 0 });
   const c = x.course(course);
+  const { discount, paid } = values;
+  const netFee =
+    c && discount >= 0 && discount <= c.fee ? c.fee - discount : undefined;
+  const limits = {
+    discount: c ? c.fee / 100 : undefined,
+    paid: netFee === undefined ? undefined : netFee / 100,
+  };
   return (
     <Box title={m.q ? "Convert enquiry" : "New enrollment"}>
       <Form
@@ -451,16 +458,28 @@ function Register({ m }: { m: Extract<Modal, { type: "enroll" }> }) {
             label={k === "paid" ? "Amount received" : "Discount"}
             type="number"
             min={0}
+            max={limits[k]}
+            disabled={!c?.available}
             step="0.01"
             required
             defaultValue={0}
-            onChange={(e) =>
-              update({ ...values, [k]: Math.round(+e.target.value * 100) })
-            }
+            onChange={(e) => {
+              const { valueAsNumber, validity } = e.currentTarget;
+              const cents = validity.stepMismatch
+                ? NaN
+                : Math.round(valueAsNumber * 100);
+              update({ ...values, [k]: cents });
+            }}
           />
         ))}
-        <b className="full">
-          Balance · {x.money((c?.fee || 0) - values.discount - values.paid)}
+        <b className="full" aria-live="polite">
+          {!c?.available
+            ? "Choose an open course to see the balance."
+            : netFee === undefined
+              ? "Enter a discount between zero and the course fee."
+              : !(paid >= 0 && paid <= netFee)
+                ? "Enter a payment between zero and the discounted fee."
+                : "Balance · " + x.money(netFee - paid)}
         </b>
         <Notes value="" name="remarks" label="Remarks" />
       </Form>
