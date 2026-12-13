@@ -1,0 +1,12 @@
+fastapi>=0.119,<0.137
+pydantic>=2.11,<3
+uvicorn[standard]>=0.35,<0.50
+SQLAlchemy>=2.0.41,<2.1
+psycopg[binary]>=3.2,<4
+httpx>=0.28,<0.29
+python-multipart>=0.0.20,<1
+openpyxl>=3.1.5,<4
+defusedxml>=0.7.1,<1
+argon2-cffi>=25.1,<26
+python-dotenv>=1.1,<2
+email-validator>=2.2,<3

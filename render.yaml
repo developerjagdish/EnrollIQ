@@ -1,0 +1,29 @@
+services:
+  - type: web
+    name: enrolliq
+    runtime: docker
+    plan: free
+    domains:
+      - enrolliq.cv
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    autoDeploy: false
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: DATABASE_URL
+        sync: false
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: AI_LEDGER
+        value: testing
+      - key: MISTRAL_MODEL
+        value: mistral-small-latest
+      - key: MISTRAL_API_KEY
+        sync: false
+      - key: MISTRAL_INPUT_USD_PER_MILLION
+        sync: false
+      - key: MISTRAL_OUTPUT_USD_PER_MILLION
+        sync: false
