@@ -23,7 +23,6 @@ from .db import (
     rows,
     digest,
     now,
-    today,
 )
 from .records import check, find, available, occupied
 from .forms import Form, Pair
@@ -465,31 +464,99 @@ def summary(db):
     )
 
 
-def report(prompt, feature):
-    with Session() as db:
-        data = summary(db)
-    result = generate(
-        feature,
-        "Answer in concise plain text using only this aggregate snapshot (up to 60 latest courses). State when data is missing. Label recommendations. You cannot access personal records, browse or take actions.",
-        dict(snapshot=data, request=prompt),
-        650,
+REPORT_RULES = (
+    "Enquiry counts do not establish contact permission. Never recommend contacting "
+    "students without permission or targeting 'Not interested' enquiries. A decline "
+    "is for reporting only. Respect scheduled follow-up dates. "
+)
+
+
+def insight_actions(data):
+    actions = {}
+    if data["due"] > 0:
+        actions["fees"] = "Reconcile outstanding balances with recorded installments."
+    if data["stages"].get("Follow-up later"):
+        actions["schedule"] = (
+            "Review scheduled follow-ups and check permission and due dates."
+        )
+    if any(c["status"] == "Active" and not c["registrations"] for c in data["courses"]):
+        actions["demand"] = (
+            "Check the schedules and prerequisites of active courses with no registrations."
+        )
+    if data["courses"]:
+        actions["catalog"] = (
+            "Check that course descriptions, fees and deadlines are current."
+        )
+        actions["capacity"] = (
+            "Compare registrations with seat limits before planning the next intake."
+        )
+    else:
+        actions["setup"] = (
+            "Add a course with its fee, seat limit and registration dates."
+        )
+    actions["roster"] = (
+        "Check the student roster for missing interests and contact permissions."
     )
-    return {"text": result}
+    return actions
+
+
+class InsightRanking(BaseModel):
+    actions: list[str] = Field(max_length=10)
 
 
 @router.post("/insights")
 def insights():
-    return report(
-        "Summarize performance and suggest three practical actions. Under 150 words.",
+    with Session() as db:
+        data = summary(db)
+    actions = insight_actions(data)
+    response = generate(
         "insights",
+        REPORT_RULES
+        + "Rank up to three relevant actions from the supplied options. Return JSON "
+        + 'with an "actions" array of action keys only, highest priority first.',
+        {"snapshot": data, "actions": actions},
+        100,
+        structured=True,
     )
+    # Only the order comes from the model. Never render arbitrary model prose.
+    try:
+        ranking = InsightRanking.model_validate_json(response).actions
+    except ValidationError:
+        ranking = []
+    selected = list(dict.fromkeys(k for k in ranking if k in actions))
+    order = (selected + [k for k in actions if k not in selected])[:3]
+    currency = data["currency"]
+    lines = [
+        f"Summary · {data['enrolled']} of {data['students']} students enrolled",
+        f"{currency} {data['received']:,.2f} received · {currency} {data['due']:,.2f} due",
+    ]
+    stages = data["stages"]
+    if stages:
+        lines.append(
+            "Enquiries · " + ", ".join(f"{k} ({v})" for k, v in sorted(stages.items()))
+        )
+    if stages.get("Not interested"):
+        lines.append("Do not contact students about a course they declined.")
+    lines.extend(
+        ["", "Recommended actions" if selected else "Suggested checks (default order)"]
+    )
+    lines.extend(f"{i}. {actions[key]}" for i, key in enumerate(order, 1))
+    return {"text": "\n".join(lines)}
 
 
 @router.post("/ask")
 def ask(form: Question):
-    return report(
-        dict(
-            question=clean(form.question, 600), history=[clean(t) for t in form.history]
-        ),
+    with Session() as db:
+        data = summary(db)
+    prompt = {
+        "question": clean(form.question, 600),
+        "history": [clean(t) for t in form.history],
+    }
+    result = generate(
         "chat",
+        REPORT_RULES
+        + "Answer in concise plain text using only this aggregate snapshot (up to 60 latest courses). State when data is missing. Label recommendations. You cannot access personal records, browse or take actions.",
+        {"snapshot": data, "request": prompt},
+        650,
     )
+    return {"text": result}

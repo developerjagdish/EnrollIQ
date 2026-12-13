@@ -44,6 +44,8 @@ def respond(url, **kwargs):
         answer = json.dumps({"items": items})
     elif "kind" in data:
         answer = "Hello [Name], would you like to review your course details?"
+    elif "actions" in data:
+        answer = json.dumps({"actions": ["fees", "catalog", "capacity"]})
     else:
         answer = "Summary of registrations and outstanding balances"
     return httpx.Response(
@@ -198,6 +200,8 @@ def walkthrough(t):
     click("AI insights")
     click("Generate")
     expect(t.locator(".answer")).to_contain_text("Summary")
+    expect(t.locator(".answer")).to_contain_text("INR 750.00 due")
+    expect(t.locator(".answer")).to_contain_text("1. Reconcile outstanding balances")
     close()
     click("Ask EnrollIQ")
     t.locator(".modal textarea").fill("Summarize enrollments")

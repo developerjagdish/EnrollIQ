@@ -172,3 +172,54 @@ def test_withdrawal_during_analysis(admin, records, monkeypatch, fake):
     ids = [records["student_id"]]
     assert admin.post("/api/ai/analyze", json={"ids": ids}).json()["failed"] == ids
     assert not admin.get("/api/state").json()["recommendations"]
+
+
+@pytest.mark.parametrize(
+    "response",
+    [
+        'Target "Not interested" and "Follow-up later" leads with tailored outreach.',
+        json.dumps({"actions": ["recontact", "Call everyone", "fees", "fees"]}),
+        json.dumps({"actions": [None, {}, ["contact"], "catalog"]}),
+        json.dumps({"actions": "email", "summary": "Contact declined leads."}),
+    ],
+)
+def test_insights_keep_declines_as_counts_only(admin, records, fake, response):
+    admin.post(
+        "/api/enquiries",
+        json=dict(records, opened=str(today()), source="Web", status="Not interested"),
+    ).raise_for_status()
+    calls = fake(response)
+    result = admin.post("/api/ai/insights")
+    result.raise_for_status()
+    text = result.json()["text"]
+    assert "Not interested (1)" in text
+    assert "Do not contact" in text
+    assert "Target" not in text and "Call everyone" not in text
+    assert "Contact declined" not in text and "recontact" not in text
+    assert "outstanding balances" not in text  # No balance to reconcile.
+    assert len(calls) == 1
+    assert calls[0]["response_format"] == {"type": "json_object"}
+    assert "Not interested" in calls[0]["messages"][0]["content"]
+
+
+def test_insights_rank_only_available_actions(admin, registration, fake):
+    admin.post(
+        "/api/enrollments", json=dict(registration, paid=12500)
+    ).raise_for_status()
+    calls = fake(json.dumps({"actions": ["fees", "fees", "catalog", "unknown"]}))
+    result = admin.post("/api/ai/insights").json()["text"]
+    request = json.loads(calls[0]["messages"][1]["content"])
+    assert "INR 125.00" in result and "INR 375.00" in result
+    assert "1. " + request["actions"]["fees"] in result
+    assert "2. " + request["actions"]["catalog"] in result
+    assert result.count(request["actions"]["fees"]) == 1
+    assert "unknown" not in result
+
+
+def test_chat_includes_decline_and_permission_rules(admin, fake):
+    calls = fake("Use the aggregate count only.")
+    admin.post(
+        "/api/ai/ask", json={"question": "Which leads should I contact?"}
+    ).raise_for_status()
+    instruction = calls[0]["messages"][0]["content"]
+    assert "Not interested" in instruction and "contact permission" in instruction
