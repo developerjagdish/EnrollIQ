@@ -1,4 +1,4 @@
-# Acceptance plan for the next agent
+# Release acceptance plan
 
 Use [the verification report](VERIFICATION.md) for executed coverage. The cases below include additional manual release checks. Keep any new test data synthetic.
 
@@ -21,7 +21,7 @@ Capture a screen recording or sanitized evidence for findings. Validate each exp
 
 | ID | PRD | Action | Expected result |
 |---|---|---|---|
-| B01 | R1 | Try a private route logged out, login with incorrect and correct credentials, open a second browser session and sign in. | Private route returns 401. Failed login grants no access. Second successful login supersedes the first. |
+| B01 | R1 | Try a private route logged out, login with incorrect and correct credentials, open a second browser session and sign in. | Private route returns 401. Failed login grants no access. A second login to the same account supersedes the first. A different account remains signed in. |
 | B02 | R1, R10 | Change password, attempt previous password, sign in with new one and logout. Try a POST without X-EnrollIQ. | Old credentials fail. Password rotation and logout revoke access. Missing header returns 403. |
 | B03 | R2 | Load the dashboard without data. Toggle date ranges. | No division by zero or chart crash. Values are zero, empty lists are legible. |
 | B04 | R3 | Download the import template. Upload a roster with two valid rows, one duplicated ID differing by case, a repeated formatted phone, a bad email and a row without a name. Repeat with XLSX. | Only valid unique rows are inserted. Rejections identify source rows. Reimport does not overwrite. Missing consent defaults off. |
@@ -46,6 +46,19 @@ Capture a screen recording or sanitized evidence for findings. Validate each exp
 | B23 | R11 | On an approved test deployment inspect /api/health, HTTPS cookies, response headers, JS assets, refresh on hash routes, restart and verify an existing record. | DB reachable, Secure and HttpOnly cookies, same-origin APIs, no key in public files, data survives restart. |
 
 For browser AI mocks, run a separate local development instance with dummy key and positive dummy prices and stub the provider boundary in app.ai.httpx.post in a temporary harness, using tests/conftest.py as a reference. Never direct real student data to a mock service. Network-level mocks of /api/ai/* alone cannot exercise server-side accounting.
+
+## College team checks
+
+Use two browser profiles and separate sign-ins. Run `python -m tests.team_browser` against freshly built assets.
+
+| ID | Check | Expected result |
+|---|---|---|
+| T01 | Upgrade a copy of the previous schema and sign in | The same administrator is Lead. Existing records and totals remain. |
+| T02 | Create Admissions, Manager and Finance staff | Require a password change. Expired temporary passwords require a reset. Each account has independent access. |
+| T03 | Compare API responses, buttons and direct requests with TEAM.md | Deny unauthorized writes. Finance receives no student contact data. |
+| T04 | Assign a task, change progress, attempt a stale edit | Only authorized staff can access the task. The stale revision conflicts. |
+| T05 | Change role, revoke, suspend, restore, reset | Previously issued sessions fail. Activity shows who acted. |
+| T06 | Filter and export a report with repeat enrollments | Count unique learners, ignore cancellations and include later receipts. Compare print and CSV totals. |
 
 ## Phase C • Optional approved model smoke test
 

@@ -1,6 +1,11 @@
 import { createRoot } from "react-dom/client";
 import { useState, useEffect, useMemo, useRef, FormEvent } from "react";
 import {
+  ClipboardList,
+  FileChartColumn,
+  UsersRound,
+  History,
+  LockKeyhole,
   LayoutDashboard,
   Users,
   BookOpen,
@@ -26,6 +31,8 @@ import "./style.css";
 import "./ink.css";
 import {
   api,
+  bindAccount,
+  WorkModal,
   State,
   derive,
   View,
@@ -43,30 +50,60 @@ import { Students, Courses, Enrollments, Enquiries } from "./Lists";
 import { Intelligence, AIBox } from "./Intelligence";
 import { RecordBox } from "./Records";
 import { Settings } from "./Settings";
+import { Team, Tasks, Activity, WorkDialog, Reports } from "./Workspace";
+import "./college.css";
 
 const pages = {
   Dashboard,
+  Tasks,
   Students,
   Courses,
-  Enrollments,
   Enquiries,
+  Enrollments,
+  Reports,
   "AI Intelligence": Intelligence,
+  Team,
+  Activity,
   Settings,
 };
-const icons = [
-  LayoutDashboard,
-  Users,
-  BookOpen,
-  GraduationCap,
-  MessagesSquare,
-  Sparkles,
-  Cog,
-];
+const icons = {
+  Dashboard: LayoutDashboard,
+  Tasks: ClipboardList,
+  Students: Users,
+  Courses: BookOpen,
+  Enquiries: MessagesSquare,
+  Enrollments: GraduationCap,
+  Reports: FileChartColumn,
+  "AI Intelligence": Sparkles,
+  Team: UsersRound,
+  Activity: History,
+  Settings: Cog,
+};
+const rules: Partial<Record<View, string>> = {
+  Team: "team",
+  Activity: "audit",
+  Students: "records",
+  Enquiries: "records",
+  "AI Intelligence": "ai",
+};
 const views = Object.keys(pages) as View[];
 const route = () =>
   views.find(
     (v) => v.toLowerCase().replace(" ", "-") === location.hash.slice(1),
   ) || "Dashboard";
+function CollegeLogo({ logo }: { logo: string }) {
+  const [broken, fail] = useState("");
+  return logo && logo !== broken ? (
+    <img
+      src={logo}
+      referrerPolicy="no-referrer"
+      alt=""
+      onError={() => fail(logo)}
+    />
+  ) : (
+    <GraduationCap />
+  );
+}
 function Brand() {
   return (
     <div className="brand">
@@ -78,7 +115,11 @@ function Brand() {
 function Login({
   load,
   initial,
+  temporary,
+  finish,
 }: {
+  temporary: boolean;
+  finish: (value: boolean) => void;
   load: () => Promise<void>;
   initial: string;
 }) {
@@ -90,7 +131,17 @@ function Login({
     set(true);
     err("");
     try {
-      await api("login", Object.fromEntries(new FormData(e.currentTarget)));
+      const form = Object.fromEntries(new FormData(e.currentTarget));
+      if (temporary) {
+        await api("password", form, "PUT");
+        finish(false);
+        return;
+      }
+      const result = await api<{ must_change: boolean }>("login", form);
+      if (result.must_change) {
+        finish(true);
+        return;
+      }
       await load();
     } catch (ex) {
       err((ex as Error).message);
@@ -104,44 +155,85 @@ function Login({
         <section className="poster">
           <Brand />
           <img src="/student.svg" alt="" />
-          <span>enrolliq.cv</span>
+          <span>College admissions</span>
         </section>
         <form onSubmit={submit}>
-          <h1>Admin sign-in</h1>
-          <p>Sign in to manage certificate programs.</p>
-          <Input
-            label="Email address"
-            name="email"
-            type="email"
-            autoComplete="username"
-            required
-          />
-          <div className="password">
-            <Input
-              label="Password"
-              name="password"
-              type={visible ? "text" : "password"}
-              autoComplete="current-password"
-              required
-            />
-            <button
-              type="button"
-              className="icon"
-              aria-label={visible ? "Hide password" : "Show password"}
-              onClick={() => reveal(!visible)}
-            >
-              {visible ? <EyeOff /> : <Eye />}
-            </button>
-          </div>
+          <h1>{temporary ? "Set your password" : "Staff sign-in"}</h1>
+          {temporary ? (
+            <>
+              <p>Choose a personal password, then sign in again.</p>
+              <Input
+                name="current"
+                label="Temporary password"
+                type="password"
+                autoComplete="current-password"
+                required
+              />
+              <Input
+                name="new"
+                label="New password · 12+ characters"
+                type="password"
+                autoComplete="new-password"
+                minLength={12}
+                maxLength={256}
+                required
+              />
+            </>
+          ) : (
+            <>
+              <p>Access your college’s admissions workspace.</p>
+              <Input
+                label="Email address"
+                name="email"
+                type="email"
+                autoComplete="username"
+                required
+              />
+              <div className="password">
+                <Input
+                  label="Password"
+                  name="password"
+                  type={visible ? "text" : "password"}
+                  autoComplete="current-password"
+                  required
+                />
+                <button
+                  type="button"
+                  className="icon"
+                  aria-label={visible ? "Hide password" : "Show password"}
+                  onClick={() => reveal(!visible)}
+                >
+                  {visible ? <EyeOff /> : <Eye />}
+                </button>
+              </div>
+            </>
+          )}
           {error && (
             <div role="alert" className="error">
               {error}
             </div>
           )}
           <button className="primary" disabled={busy}>
-            {busy ? "Signing in…" : "Sign in"}
+            {busy ? "Please wait…" : temporary ? "Save password" : "Sign in"}
             <ArrowRight />
           </button>
+          {temporary ? (
+            <button
+              type="button"
+              className="link"
+              onClick={() =>
+                api("logout", {})
+                  .then(() => finish(false))
+                  .catch((e) => err(e.message))
+              }
+            >
+              Cancel
+            </button>
+          ) : (
+            <small className="lockhint">
+              <LockKeyhole /> Access for authorized staff only
+            </small>
+          )}
         </form>
       </div>
     </main>
@@ -152,6 +244,25 @@ function Top({ view, toggle }: { view: View; toggle: () => void }) {
   const [query, set] = useState(""),
     [alerts, show] = useState(false);
   const box = useRef<HTMLElement>(null);
+  const searchBox = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    function shortcut(event: KeyboardEvent) {
+      if (
+        (event.metaKey || event.ctrlKey) &&
+        event.key.toLowerCase() === "k" &&
+        !document.querySelector('[role="dialog"]')
+      ) {
+        event.preventDefault();
+        searchBox.current?.focus();
+        searchBox.current?.select();
+      }
+    }
+    window.addEventListener("keydown", shortcut);
+    return () => window.removeEventListener("keydown", shortcut);
+  }, []);
+  const tasks = d.tasks.filter(
+    (t) => t.assignee === d.me.id && t.due <= d.today && t.status !== "Done",
+  );
   useEffect(() => {
     function close(e: PointerEvent) {
       if (!box.current?.contains(e.target as Node)) {
@@ -190,6 +301,8 @@ function Top({ view, toggle }: { view: View; toggle: () => void }) {
       <div className="global">
         <Search />
         <input
+          ref={searchBox}
+          aria-keyshortcuts="Control+k Meta+k"
           placeholder="Search students, courses…"
           aria-label="Search students and courses"
           value={query}
@@ -198,6 +311,7 @@ function Top({ view, toggle }: { view: View; toggle: () => void }) {
             show(false);
           }}
         />
+        {!query && <kbd>Ctrl K</kbd>}
         {query && (
           <div className="dropdown" onClick={() => set("")}>
             {students.map((s) => (
@@ -236,11 +350,23 @@ function Top({ view, toggle }: { view: View; toggle: () => void }) {
         }}
       >
         <Bell />
-        {!!due.length && <i />}
+        {!!(due.length + tasks.length) && <i />}
       </button>
       {alerts && (
         <div className="dropdown alerts">
-          <b>{due.length} follow-ups due</b>
+          <b>{tasks.length} tasks due</b>
+          {tasks.slice(0, 4).map((t) => (
+            <button
+              key={t.id}
+              onClick={() => {
+                show(false);
+                open({ type: "task", item: t });
+              }}
+            >
+              {t.title} · {t.due}
+            </button>
+          ))}
+          {d.me.role !== "Finance" && <b>{due.length} follow-ups due</b>}
           {due.slice(0, 8).map((q) => (
             <button
               key={q.id}
@@ -254,14 +380,16 @@ function Top({ view, toggle }: { view: View; toggle: () => void }) {
           ))}
         </div>
       )}
-      <button
-        className="ask"
-        aria-label="Ask EnrollIQ"
-        onClick={() => open({ type: "assistant" })}
-      >
-        <Sparkles /> <span>Ask EnrollIQ</span>
-      </button>
-      <span className="datechip">
+      {d.me.rights.includes("ai") && (
+        <button
+          className="ask"
+          aria-label="Ask EnrollIQ"
+          onClick={() => open({ type: "assistant" })}
+        >
+          <Sparkles /> <span>Ask EnrollIQ</span>
+        </button>
+      )}
+      <span className="datechip" title={d.profile.year}>
         <CalendarDays />
         {d.profile.year}
       </span>
@@ -277,11 +405,14 @@ function Shell({
   load: () => Promise<void>;
   exit: () => void;
 }) {
-  const [v, view] = useState<View>(route),
+  const [requested, view] = useState<View>(route),
     [modal, open] = useState<Modal | null>(null),
     [mobile, toggle] = useState(false),
     [toast, notify] = useState(""),
     [selected, select] = useState<number[]>([]);
+  const permitted = (page: View) =>
+    !rules[page] || data.me.rights.includes(rules[page]!);
+  const v = permitted(requested) ? requested : "Dashboard";
   const x = useMemo(() => derive(data), [data]);
   function go(page: View, filter = "") {
     initialFilter.current = filter;
@@ -308,6 +439,12 @@ function Shell({
   const Page = pages[v],
     a = data.ai,
     p = data.profile;
+  useEffect(() => {
+    document.title = [v, p.college, "EnrollIQ"].join(" · ");
+    return () => {
+      document.title = "EnrollIQ · Certificate programs";
+    };
+  }, [p.college, v]);
   const aiModal =
     modal &&
     ["recommendation", "draft", "assistant", "insights"].includes(modal.type);
@@ -336,54 +473,73 @@ function Shell({
       <aside className={mobile ? "visible" : ""}>
         <Brand />
         <div className="college">
-          {p.logo ? <img src={p.logo} alt="" /> : <GraduationCap />}
+          <CollegeLogo logo={p.logo} />
           <span>
             {p.college}
             <small>Certificate programs</small>
           </span>
         </div>
         <nav>
-          {views.map((page, i) => {
-            const Icon = icons[i];
+          {views.filter(permitted).map((page) => {
+            const Icon = icons[page];
+            const group = (
+              {
+                Dashboard: "Workspace",
+                Courses: "Programs",
+                Reports: "Analysis",
+                Team: "Administration",
+              } as Partial<Record<View, string>>
+            )[page];
             return (
               <div key={page}>
-                {[0, 5, 6].includes(i) && (
-                  <small>
-                    {i === 0 ? "Overview" : i === 5 ? "Intelligence" : "System"}
-                  </small>
-                )}
+                {group && <small>{group}</small>}
                 <button
                   className={page === v ? "active" : ""}
+                  aria-current={page === v ? "page" : undefined}
                   onClick={() => go(page)}
                 >
                   <Icon />
                   {page}
+                  {page === "Tasks" && (
+                    <span className="tasknumber" aria-hidden>
+                      {
+                        data.tasks.filter(
+                          (t) =>
+                            t.status !== "Done" && t.assignee === data.me.id,
+                        ).length
+                      }
+                    </span>
+                  )}
                 </button>
               </div>
             );
           })}
         </nav>
         <div className="spacer" />
-        <button className="budget" onClick={() => go("Settings")}>
-          <span>
-            <Sparkles />
-            AI budget<span>{a.ledger}</span>
-          </span>
-          <progress
-            max={a.budget || 1}
-            value={Math.min(a.micros / 10000, a.budget)}
-          />
-          <small>
-            {"$"}
-            {(a.micros / 1e6).toFixed(3)} of {"$"}
-            {(a.budget / 100).toFixed(2)} estimated
-          </small>
-        </button>
+        {data.me.role === "Lead" && (
+          <button className="budget" onClick={() => go("Settings")}>
+            <span>
+              <Sparkles />
+              AI budget<span>{a.ledger}</span>
+            </span>
+            <progress
+              max={a.budget || 1}
+              value={Math.min(a.micros / 10000, a.budget)}
+            />
+            <small>
+              {"$"}
+              {(a.micros / 1e6).toFixed(3)} of {"$"}
+              {(a.budget / 100).toFixed(2)} estimated
+            </small>
+          </button>
+        )}
         <div className="admin">
           <div className="avatar">{p.name.slice(0, 1)}</div>
           <div>
             {p.name}
-            <small>enrolliq.cv</small>
+            <small>
+              {data.me.role === "Lead" ? "Lead administrator" : data.me.role}
+            </small>
           </div>
           <button
             title="Sign out"
@@ -414,7 +570,9 @@ function Shell({
         </main>
       </div>
       {modal &&
-        (aiModal ? (
+        (["task", "member", "reset", "revoke"].includes(modal.type) ? (
+          <WorkDialog m={modal as WorkModal} />
+        ) : aiModal ? (
           <AIBox key={modal.type} m={modal} />
         ) : (
           <RecordBox key={modal.type} m={modal} />
@@ -434,9 +592,12 @@ function App() {
   const [data, set] = useState<State | null>(null),
     [ready, show] = useState(false),
     [message, msg] = useState("");
+  const [temporary, force] = useState(false);
   const generation = useRef(0);
   function exit() {
     generation.current++;
+    bindAccount();
+    force(false);
     set(null);
     msg("");
     location.hash = "";
@@ -444,12 +605,17 @@ function App() {
   async function load() {
     const id = ++generation.current;
     const state = await api<State>("state");
-    if (generation.current === id) set(state);
+    if (generation.current === id) {
+      bindAccount(state.me.id);
+      set(state);
+    }
   }
   useEffect(() => {
     window.addEventListener("expired", exit);
-    api<{ authenticated: boolean }>("session")
-      .then((s) => (s.authenticated ? load() : undefined))
+    api<{ authenticated: boolean; must_change?: boolean }>("session")
+      .then((s) =>
+        s.must_change ? force(true) : s.authenticated ? load() : undefined,
+      )
       .catch((e) => msg(e.message === "Please sign in" ? "" : e.message))
       .finally(() => show(true));
     return () => window.removeEventListener("expired", exit);
@@ -460,7 +626,29 @@ function App() {
       exit,
       Math.max(1, new Date(data.expires).getTime() - Date.now()),
     );
-    return () => clearTimeout(timer);
+    let active = true;
+    const checkSession = async () => {
+      if (document.hidden) return;
+      const current = generation.current;
+      const updates = await api<Pick<State, "team" | "me" | "tasks">>(
+        "work",
+      ).catch(() => null);
+      if (
+        active &&
+        updates &&
+        current === generation.current &&
+        updates.me.id === data.me.id
+      )
+        set((old) => (old ? { ...old, ...updates } : old));
+    };
+    const poll = window.setInterval(checkSession, 30000);
+    document.addEventListener("visibilitychange", checkSession);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+      clearInterval(poll);
+      document.removeEventListener("visibilitychange", checkSession);
+    };
   }, [data]);
   if (!ready)
     return (
@@ -473,7 +661,16 @@ function App() {
   return data ? (
     <Shell data={data} load={load} exit={exit} />
   ) : (
-    <Login load={load} initial={message} />
+    <Login
+      key={String(temporary)}
+      load={load}
+      initial={message}
+      temporary={temporary}
+      finish={(value) => {
+        force(value);
+        msg("");
+      }}
+    />
   );
 }
 createRoot(document.getElementById("root")!).render(<App />);

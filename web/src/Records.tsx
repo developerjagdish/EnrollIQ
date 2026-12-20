@@ -11,6 +11,7 @@ import {
   stages,
   methods,
   useApp,
+  useCan,
   date,
   download,
 } from "./data";
@@ -391,6 +392,7 @@ function EnquiryForm({
   );
 }
 function Register({ m }: { m: Extract<Modal, { type: "enroll" }> }) {
+  const can = useCan();
   const { x, d } = useApp(),
     save = useSave();
   const [student, set] = useState(m.q?.student_id || m.student_id || 0),
@@ -446,32 +448,41 @@ function Register({ m }: { m: Extract<Modal, { type: "enroll" }> }) {
           required
           defaultValue={d.today}
         />
-        <Field label="Payment method">
-          <select name="method">
-            <Options list={methods} />
-          </select>
-        </Field>
-        {(["discount", "paid"] as const).map((k) => (
-          <Input
-            key={k}
-            name={k}
-            label={k === "paid" ? "Amount received" : "Discount"}
-            type="number"
-            min={0}
-            max={limits[k]}
-            disabled={!c?.available}
-            step="0.01"
-            required
-            defaultValue={0}
-            onChange={(e) => {
-              const { valueAsNumber, validity } = e.currentTarget;
-              const cents = validity.stepMismatch
-                ? NaN
-                : Math.round(valueAsNumber * 100);
-              update({ ...values, [k]: cents });
-            }}
-          />
-        ))}
+        {can("finance") && (
+          <Field label="Payment method">
+            <select name="method">
+              <Options list={methods} />
+            </select>
+          </Field>
+        )}
+        {!can("finance") && (
+          <p className="full">
+            Register at the listed fee. Finance can record a payment after
+            enrollment.
+          </p>
+        )}
+        {can("finance") &&
+          (["discount", "paid"] as const).map((k) => (
+            <Input
+              key={k}
+              name={k}
+              label={k === "paid" ? "Amount received" : "Discount"}
+              type="number"
+              min={0}
+              max={limits[k]}
+              disabled={!c?.available}
+              step="0.01"
+              required
+              defaultValue={0}
+              onChange={(e) => {
+                const { valueAsNumber, validity } = e.currentTarget;
+                const cents = validity.stepMismatch
+                  ? NaN
+                  : Math.round(valueAsNumber * 100);
+                update({ ...values, [k]: cents });
+              }}
+            />
+          ))}
         <b className="full" aria-live="polite">
           {!c?.available
             ? "Choose an open course to see the balance."
@@ -487,6 +498,7 @@ function Register({ m }: { m: Extract<Modal, { type: "enroll" }> }) {
   );
 }
 function Registration({ e, payment }: { e: Enrollment; payment: boolean }) {
+  const can = useCan();
   const { x, d, open } = useApp(),
     save = useSave();
   const s = x.student(e.student_id),
@@ -540,12 +552,12 @@ function Registration({ e, payment }: { e: Enrollment; payment: boolean }) {
                 <b>{x.money(p.amount)}</b>
               </div>
             ))}
-          {x.due(e) > 0 && (
+          {can("finance") && x.due(e) > 0 && (
             <div className="actions my-4">
               <button onClick={() => open({ type: "payment", item: e })}>
                 Record payment
               </button>
-              {x.allowed(s, c) && (
+              {can("ai") && x.allowed(s, c) && (
                 <button
                   onClick={() =>
                     open({
@@ -562,7 +574,9 @@ function Registration({ e, payment }: { e: Enrollment; payment: boolean }) {
               )}
             </div>
           )}
-          {e.live ? (
+          {!can("catalog") ? (
+            <p>Status · {e.status}</p>
+          ) : e.live ? (
             <Form
               submit={(f) =>
                 save("enrollments/" + e.id, Object.fromEntries(f), "PUT")
@@ -594,13 +608,22 @@ function Registration({ e, payment }: { e: Enrollment; payment: boolean }) {
   );
 }
 function History({ s, c }: { s?: Student; c?: Course }) {
+  const can = useCan();
   const { d, x, open } = useApp();
   const filter = (e: { student_id: number; course_id: number }) =>
     s ? e.student_id === s.id : e.course_id === c?.id;
   const es = d.enrollments.filter(filter);
   return (
     <Box wide title={s ? s.name : c!.name}>
-      {s && (
+      {s && !can("records") && (
+        <Pairs
+          items={[
+            ["Student ID", s.code],
+            ["Department", s.department],
+          ]}
+        />
+      )}
+      {s && can("records") && (
         <>
           <Pairs
             items={[
@@ -647,48 +670,58 @@ function History({ s, c }: { s?: Student; c?: Course }) {
             ]}
           />
           <div className="actions">
-            <button onClick={() => open({ type: "course", item: c })}>
-              Edit course
-            </button>
-            <button
-              disabled={!c.available}
-              onClick={() => open({ type: "enroll", course_id: c.id })}
-            >
-              Enroll student
-            </button>
+            {can("catalog") && (
+              <button onClick={() => open({ type: "course", item: c })}>
+                Edit course
+              </button>
+            )}
+            {can("register") && (
+              <button
+                disabled={!c.available}
+                onClick={() => open({ type: "enroll", course_id: c.id })}
+              >
+                Enroll student
+              </button>
+            )}
           </div>
         </>
       )}
       <h3 className="my-4">Enrollment history</h3>
       <EnrollmentTable rows={es} />
-      <h3 className="my-4">Enquiries</h3>
-      <EnquiryTable rows={d.enquiries.filter(filter)} />
-      <h3 className="my-4">Suggestions</h3>
-      <Grid
-        rows={x.ranked.filter((r) =>
-          s ? r.student_id === s.id : r.course === c?.id,
-        )}
-        cols={[
-          [
-            "Match",
-            (r) =>
-              s
-                ? r.course
-                  ? x.course(r.course).name
-                  : "Unknown"
-                : x.student(r.student_id).name,
-          ],
-          ["Priority", (r) => <Score v={r.score} />],
-          [
-            "Review",
-            (r) => (
-              <button onClick={() => open({ type: "recommendation", item: r })}>
-                View
-              </button>
-            ),
-          ],
-        ]}
-      />
+      {can("records") && (
+        <>
+          <h3 className="my-4">Enquiries</h3>
+          <EnquiryTable rows={d.enquiries.filter(filter)} />
+          <h3 className="my-4">Suggestions</h3>
+          <Grid
+            rows={x.ranked.filter((r) =>
+              s ? r.student_id === s.id : r.course === c?.id,
+            )}
+            cols={[
+              [
+                "Match",
+                (r) =>
+                  s
+                    ? r.course
+                      ? x.course(r.course).name
+                      : "Unknown"
+                    : x.student(r.student_id).name,
+              ],
+              ["Priority", (r) => <Score v={r.score} />],
+              [
+                "Review",
+                (r) => (
+                  <button
+                    onClick={() => open({ type: "recommendation", item: r })}
+                  >
+                    View
+                  </button>
+                ),
+              ],
+            ]}
+          />
+        </>
+      )}
     </Box>
   );
 }

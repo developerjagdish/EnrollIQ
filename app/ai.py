@@ -8,7 +8,9 @@ import httpx
 from fastapi import APIRouter, HTTPException
 from pydantic import Field, BaseModel, ConfigDict, ValidationError
 from sqlalchemy import select, func
+from .access import permit
 from .db import (
+    audit,
     Admin,
     Student,
     Course,
@@ -45,6 +47,7 @@ OUTPUT = rate("MISTRAL_OUTPUT_USD_PER_MILLION")
 
 
 @router.post("/connection")
+@permit("settings")
 def connection():
     check(KEY, "No Mistral key configured", 503)
     try:
@@ -117,6 +120,7 @@ def generate(feature, instruction, data, limit, structured=False):
         db.add(entry)
         db.flush()
         key = entry.id
+        audit(db, "Requested " + feature, "AI", key)
     payload = dict(
         model=MODEL,
         messages=[
@@ -141,7 +145,7 @@ def generate(feature, instruction, data, limit, structured=False):
         i, o = int(usage["prompt_tokens"]), int(usage["completion_tokens"])
         if i <= 0 or o < 0:
             raise ValueError
-        with write() as db:
+        with write(settle_usage=True) as db:
             record = db.get(Usage, key)
             record.inputs = i
             record.outputs = o
@@ -152,7 +156,7 @@ def generate(feature, instruction, data, limit, structured=False):
             raise ValueError
         return result.strip()
     except (httpx.HTTPError, ValueError, TypeError, KeyError, IndexError):
-        with write() as db:
+        with write(settle_usage=True) as db:
             record = db.get(Usage, key)
             if record.status == "reserved":
                 record.status = "uncertain"
@@ -246,6 +250,7 @@ PROMPT = """Prioritize voluntary follow-up using only stated interests, prior le
 
 
 @router.post("/analyze")
+@permit("ai")
 def analyze(form: Batch):
     ids = list(dict.fromkeys(form.ids))
     pending = {}
@@ -347,6 +352,7 @@ class Draft(Pair):
 
 
 @router.post("/draft")
+@permit("ai")
 def draft(form: Draft):
     with Session() as db:
         s = find(db, Student, form.student_id)
@@ -505,6 +511,7 @@ class InsightRanking(BaseModel):
 
 
 @router.post("/insights")
+@permit("ai")
 def insights():
     with Session() as db:
         data = summary(db)
@@ -545,6 +552,7 @@ def insights():
 
 
 @router.post("/ask")
+@permit("ai")
 def ask(form: Question):
     with Session() as db:
         data = summary(db)

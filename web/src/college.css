@@ -1,0 +1,489 @@
+/* Campus workspace. Keep the original ink palette, display face and heavy rules. */
+aside {
+  padding: 16px 13px 12px;
+  gap: 0;
+}
+aside .brand {
+  font-size: 26px;
+}
+.college {
+  margin-top: 16px;
+  overflow-wrap: anywhere;
+  line-height: 1.3;
+  padding: 10px;
+}
+.college span,
+.college img,
+.datechip,
+.global,
+.heading > div,
+.staffname > div,
+.tools > * {
+  min-width: 0;
+}
+.college svg,
+.college img {
+  flex: none;
+}
+nav small {
+  padding: 14px 10px 5px;
+  font-size: 10px;
+}
+nav button {
+  padding: 8px 10px;
+  line-height: 1.2;
+  gap: 10px;
+  font-weight: 570;
+  margin: 0;
+}
+nav button svg {
+  width: 17px;
+  height: 17px;
+}
+nav button.active {
+  box-shadow: 2px 2px 0 var(--ink);
+}
+.tasknumber {
+  margin-left: auto;
+  padding: 0 6px;
+  font: 700 12px/17px var(--display);
+  min-width: 20px;
+  border: 1.5px solid;
+  border-radius: 5px;
+  background: var(--paper);
+}
+.spacer {
+  min-height: 14px;
+}
+.budget {
+  padding: 10px;
+}
+.budget progress {
+  margin: 7px 0;
+}
+.admin {
+  padding: 12px 3px 1px;
+  margin-top: 12px;
+}
+.admin > div:nth-child(2) {
+  flex: 1;
+}
+.datechip {
+  max-width: 132px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.global kbd {
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  border: 1px solid #aca99e;
+  border-radius: 4px;
+  background: var(--paper);
+  padding: 1px 5px;
+  font-size: 11px;
+  pointer-events: none;
+}
+.global input:focus ~ kbd {
+  display: none;
+}
+.login .lockhint {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 24px;
+  font-size: 12px;
+}
+.lockhint svg {
+  width: 14px;
+  height: 14px;
+}
+.login form {
+  padding: 56px 45px;
+}
+.login .poster > img {
+  max-height: 350px;
+}
+.login .poster {
+  justify-content: space-between;
+}
+.login h1 {
+  font-size: 36px;
+}
+.login form p {
+  margin: 8px 0 26px;
+}
+.login form .link {
+  box-shadow: none;
+  margin: 12px auto 0;
+}
+.dayline,
+.totals > div,
+.lanes > section,
+.reportnums > div {
+  border: var(--edge);
+  border-radius: 10px;
+  background: var(--paper);
+  box-shadow: var(--lift);
+}
+.dayline,
+.dayline span,
+.totals > div,
+.staffname,
+.tickethead,
+.ticket small,
+.reportfilters,
+.activityfeed > div {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.dayline {
+  flex-wrap: wrap;
+  padding: 9px 14px;
+  margin: 0 0 22px;
+  gap: 6px 14px;
+}
+.dayline > span {
+  font-weight: 700;
+  font-size: 14px;
+  border-right: 1px solid #bdbcb5;
+  padding-right: 18px;
+}
+.dayline button {
+  padding: 6px;
+  font-size: 13px;
+  box-shadow: none;
+  border: 1px solid transparent;
+  background: transparent;
+}
+.dayline button:hover {
+  background: #f5f2e8;
+  box-shadow: none;
+  border-color: #191919;
+}
+.dayline .addtask {
+  margin-left: auto;
+}
+.totals,
+.reportnums,
+.lanes {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin-bottom: 24px;
+}
+.totals > div,
+.reportnums > div {
+  padding: 16px;
+  font-weight: 600;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.totals > div:nth-child(1),
+.reportnums > div:first-child {
+  background: var(--yellow);
+}
+.totals > div:nth-child(2),
+.reportnums > div:nth-child(3) {
+  background: var(--mint);
+}
+.totals > div:nth-child(3),
+.reportnums > div:nth-child(2) {
+  background: var(--lilac);
+}
+.totals > div:nth-child(4),
+.reportnums > div:nth-child(4) {
+  background: var(--coral);
+}
+.totals b,
+.reportnums strong {
+  margin-left: auto;
+  display: block;
+  font: 700 clamp(19px, 1.8vw, 28px)/1.2 var(--display);
+  letter-spacing: -0.7px;
+}
+.reportnums {
+  margin-top: 18px;
+}
+.reportnums strong {
+  margin-top: 6px;
+}
+.roleline,
+.activityfeed > div {
+  border-top: 1px solid #cdcac1;
+  padding: 14px 0;
+  display: grid;
+  grid-template-columns: 145px 1fr;
+  align-items: baseline;
+  gap: 14px;
+}
+.roleline:last-child {
+  padding-bottom: 0;
+}
+.staffname {
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.staffname .avatar,
+.activityfeed .avatar {
+  background: var(--lilac);
+  flex: none;
+  color: var(--ink);
+}
+.staffname small {
+  overflow-wrap: anywhere;
+}
+.activityfeed {
+  padding: 0 22px 18px;
+}
+.activityfeed > div {
+  grid-template-columns: 36px 1fr 1.2fr auto;
+  align-items: center;
+  overflow-wrap: anywhere;
+}
+.activityfeed > div:nth-child(even) .avatar {
+  background: var(--mint);
+}
+.activityfeed small,
+.activityfeed time {
+  font-size: 12px;
+  color: var(--muted);
+}
+.activityfeed time {
+  text-align: right;
+}
+.lanes {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: start;
+}
+.lanes > section {
+  background: #f2f1e9;
+  padding-bottom: 14px;
+}
+.lanes h3 {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-bottom: var(--edge);
+  background: var(--yellow);
+  padding: 14px 16px;
+  border-radius: 8px 8px 0 0;
+}
+.lanes h3 span {
+  font-size: 14px;
+  background: white;
+  border: 1.6px solid var(--ink);
+  border-radius: 5px;
+  padding: 0 7px;
+}
+.lanes section:nth-child(2) h3 {
+  background: var(--lilac);
+}
+.lanes section:nth-child(3) h3 {
+  background: var(--mint);
+}
+.lanes p {
+  padding: 28px 14px;
+  text-align: center;
+}
+.ticket {
+  width: calc(100% - 28px);
+  margin: 14px 14px 0;
+  padding: 15px;
+  display: grid;
+  gap: 7px;
+  justify-content: stretch;
+  white-space: normal;
+  text-align: left;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.ticket > b {
+  font: 700 18px/1.23 var(--display);
+  letter-spacing: -0.4px;
+}
+.ticket > span {
+  font-weight: 500;
+}
+.tickethead {
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+.ticket small {
+  gap: 6px;
+  font-size: 12px;
+}
+.ticket small svg {
+  width: 14px;
+  height: 14px;
+}
+.reportfilters {
+  flex-wrap: wrap;
+  align-items: end;
+  margin-bottom: 22px;
+}
+.reportfilters label {
+  font-size: 12px;
+}
+.reportfilters select {
+  max-width: min(240px, 100%);
+}
+.reporttable {
+  overflow-x: auto;
+}
+.reporttable td:first-child {
+  overflow-wrap: anywhere;
+}
+.reporttable th:not(:first-child),
+.reporttable td:not(:first-child) {
+  text-align: right;
+  white-space: nowrap;
+}
+.reporttable td {
+  padding: 14px 12px;
+}
+.modal,
+.line,
+.heading,
+.modalbody,
+.panelhead {
+  overflow-wrap: anywhere;
+}
+@media (max-height: 840px) and (min-width: 961px) {
+  aside .budget {
+    display: none;
+  }
+  nav small {
+    padding-top: 10px;
+  }
+  nav button {
+    padding: 7px 9px;
+  }
+}
+@media (max-width: 1250px) {
+  .global kbd {
+    display: none;
+  }
+  .totals > div,
+  .reportnums > div {
+    padding: 12px;
+  }
+}
+@media (max-width: 1110px) {
+  .totals,
+  .reportnums {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .ticket {
+    padding: 10px;
+    width: calc(100% - 18px);
+    margin: 10px 9px 0;
+  }
+}
+@media (max-width: 800px) {
+  .lanes {
+    grid-template-columns: 1fr;
+  }
+  .roleline {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
+  .login form {
+    padding: 32px 24px;
+  }
+  .login h1 {
+    font-size: 30px;
+  }
+  .activityfeed > div {
+    grid-template-columns: 32px minmax(0, 1fr);
+    gap: 4px 14px;
+  }
+  .activityfeed > div > :nth-child(n + 3) {
+    grid-column: 2;
+    text-align: left;
+  }
+  .dayline {
+    padding: 10px;
+    gap: 4px;
+  }
+  .dayline > span {
+    border: 0;
+    flex-basis: 100%;
+    margin: 4px 6px;
+  }
+  .dayline .addtask {
+    margin-left: 0;
+  }
+  .reportfilters {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .reportfilters input,
+  .reportfilters select {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+  }
+  .reportfilters input[type="date"] {
+    padding: 7px;
+  }
+  .reportnums,
+  .totals {
+    gap: 10px;
+  }
+  .totals svg {
+    display: none;
+  }
+  .totals > div {
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .totals b {
+    margin-left: 0;
+    flex-basis: 100%;
+  }
+  .reportnums strong {
+    font-size: 16px;
+  }
+  .reportnums > div {
+    padding: 10px;
+  }
+  .reporttable td {
+    min-width: 92px;
+  }
+}
+@media print {
+  body:has(.college-report) {
+    background: white;
+  }
+  body:has(.college-report)
+    :is(header, aside, .actions, .reportfilters, .toast) {
+    display: none;
+  }
+  body:has(.college-report) .shell {
+    margin: 0;
+  }
+  .college-report .panel,
+  .reportnums > div {
+    box-shadow: none;
+  }
+  .reporttable {
+    overflow: visible;
+  }
+  .reporttable table {
+    min-width: 0;
+    width: 100%;
+    font-size: 10pt;
+  }
+  .reporttable th,
+  .reporttable td {
+    padding: 5pt;
+  }
+  .reporttable tr {
+    break-inside: avoid;
+  }
+}

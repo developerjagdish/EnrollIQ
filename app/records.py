@@ -3,7 +3,10 @@ from fastapi import APIRouter, HTTPException, UploadFile
 from openpyxl import load_workbook
 from pydantic import ValidationError
 from sqlalchemy import select, func, delete
+from .access import permit
 from .db import (
+    audit,
+    verified_actor,
     Student,
     Course,
     Enrollment,
@@ -49,11 +52,13 @@ def invalidate(db, student_id=None):
 
 
 @router.post("/students")
+@permit("records")
 def add_student(form: StudentForm):
     return save_student(form, None)
 
 
 @router.put("/students/{key}")
+@permit("records")
 def update_student(form: StudentForm, key: int):
     return save_student(form, key)
 
@@ -69,6 +74,7 @@ def save_student(form: StudentForm, key: int | None):
             if not s.consent:
                 for q in db.scalars(select(Enquiry).where(Enquiry.student_id == s.id)):
                     q.follow_up = None
+        audit(db, "Updated" if key is not None else "Created", "Student", s.id)
         return {"id": s.id}
 
 
@@ -94,6 +100,7 @@ def read_sheet(name, content):
 
 
 @router.post("/import")
+@permit("records")
 def upload(file: UploadFile):
     content = file.file.read(5_000_001)
     check(len(content) <= 5_000_000, "File must be at most 5 MB", 413)
@@ -153,13 +160,16 @@ def upload(file: UploadFile):
             codes.add(s.code)
             emails.add(s.email)
             phones.add(s.phone)
+        audit(db, "Imported", "Roster", str(added) + " added")
         return {"added": added, "errors": errors}
 
 
 @router.delete("/students/{key}")
+@permit("delete")
 def drop_student(key: int):
     with write() as db:
         db.delete(find(db, Student, key))
+        audit(db, "Deleted", "Student", key)
     return {"ok": True}
 
 
@@ -180,11 +190,13 @@ def available(c, count):
 
 
 @router.post("/courses")
+@permit("catalog")
 def add_course(form: CourseForm):
     return save_course(form, None)
 
 
 @router.put("/courses/{key}")
+@permit("catalog")
 def update_course(form: CourseForm, key: int):
     return save_course(form, key)
 
@@ -201,23 +213,28 @@ def save_course(form: CourseForm, key: int | None):
         db.add(c)
         db.flush()
         invalidate(db)
+        audit(db, "Updated" if key is not None else "Created", "Course", c.id)
         return {"id": c.id}
 
 
 @router.delete("/courses/{key}")
+@permit("delete")
 def drop_course(key: int):
     with write() as db:
         invalidate(db)
         db.delete(find(db, Course, key))
+        audit(db, "Deleted", "Course", key)
     return {"ok": True}
 
 
 @router.post("/enquiries")
+@permit("records")
 def add_enquiry(form: EnquiryForm):
     return save_enquiry(form, None)
 
 
 @router.put("/enquiries/{key}")
+@permit("records")
 def update_enquiry(form: EnquiryForm, key: int):
     return save_enquiry(form, key)
 
@@ -259,14 +276,22 @@ def save_enquiry(form: EnquiryForm, key: int | None):
         db.add(q)
         db.flush()
         invalidate(db, s.id)
+        audit(db, "Updated" if key is not None else "Created", "Enquiry", q.id)
         return {"id": q.id}
 
 
 @router.post("/enrollments")
+@permit("register")
 def enroll(form: Register):
     with write() as db:
         s = find(db, Student, form.student_id)
         c = find(db, Course, form.course_id)
+        if verified_actor(db).role == "Admissions":
+            check(
+                not form.discount and not form.paid,
+                "A manager must approve discounts. Finance records payments.",
+                403,
+            )
         check(available(c, occupied(db, c.id)), "Course full or registration closed")
         check(form.expected_fee == c.fee, "Course fee changed. Refresh and review.")
         check(form.date_joined <= today(), "Enrollment date cannot be in the future")
@@ -282,6 +307,7 @@ def enroll(form: Register):
                 and q.opened <= form.date_joined,
                 "Enquiry does not match this enrollment or date",
             )
+            audit(db, "Converted", "Enquiry", q.id)
             q.status = "Enrolled"
             q.follow_up = None
         e = Enrollment(
@@ -296,7 +322,11 @@ def enroll(form: Register):
         db.add(e)
         db.flush()
         if form.paid:
-            db.add(Payment(enrollment_id=e.id, amount=form.paid, method=form.method))
+            payment = Payment(enrollment_id=e.id, amount=form.paid, method=form.method)
+            db.add(payment)
+            db.flush()
+            audit(db, "Recorded", "Payment", payment.id)
+        audit(db, "Created", "Enrollment", e.id)
         invalidate(db, s.id)
         return {"id": e.id}
 
@@ -309,6 +339,7 @@ def paid(db, key):
 
 
 @router.put("/enrollments/{key}")
+@permit("catalog")
 def change(form: EditRegistration, key: int):
     with write() as db:
         e = find(db, Enrollment, key)
@@ -317,10 +348,12 @@ def change(form: EditRegistration, key: int):
             check(not paid(db, key), "A paid enrollment cannot be cancelled")
             e.live = None
         assign(e, form)
+        audit(db, "Marked " + form.status, "Enrollment", e.id)
     return {"ok": True}
 
 
 @router.post("/enrollments/{key}/payments")
+@permit("finance")
 def pay(form: Installment, key: int):
     with write() as db:
         e = find(db, Enrollment, key)
@@ -336,4 +369,5 @@ def pay(form: Installment, key: int):
         p = Payment(enrollment_id=key, amount=form.amount, method=form.method)
         db.add(p)
         db.flush()
+        audit(db, "Recorded", "Payment", p.id)
         return {"id": p.id}

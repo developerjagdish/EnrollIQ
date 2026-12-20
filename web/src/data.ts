@@ -84,7 +84,33 @@ export type AI = {
   outputs: number;
   batch: number;
 };
+export type Role = "Lead" | "Manager" | "Admissions" | "Finance";
+export type Member = {
+  id: number;
+  name: string;
+  role: Role;
+  active: boolean;
+  email?: string;
+  revision?: number;
+  last_login?: string;
+  must_change?: boolean;
+  setup_expired?: boolean;
+  signed_in?: boolean;
+};
+export type Task = {
+  id: number;
+  title: string;
+  notes: string;
+  due: string;
+  priority: string;
+  status: string;
+  assignee: number;
+  revision: number;
+};
 export type State = {
+  me: { id: number; role: Role; rights: string[] };
+  team: Member[];
+  tasks: Task[];
   today: string;
   expires: string;
   students: Student[];
@@ -98,13 +124,22 @@ export type State = {
 };
 export type View =
   | "Dashboard"
+  | "Tasks"
+  | "Reports"
+  | "Team"
+  | "Activity"
   | "Students"
   | "Courses"
   | "Enrollments"
   | "Enquiries"
   | "AI Intelligence"
   | "Settings";
+export type WorkModal =
+  | { type: "member"; item?: Member }
+  | { type: "reset" | "revoke"; item: Member }
+  | { type: "task"; item?: Task };
 export type Modal =
+  | WorkModal
   | { type: "student"; item?: Student }
   | { type: "profile"; item: Student }
   | { type: "course"; item?: Course }
@@ -222,8 +257,16 @@ export type Workspace = {
   signout: () => void;
 };
 export const Context = createContext<Workspace>(null!);
+export function useCan() {
+  const { d } = useApp();
+  return (permission: string) => d.me.rights.includes(permission);
+}
 export function useApp() {
   return useContext(Context);
+}
+let expectedUser: number | undefined;
+export function bindAccount(id?: number) {
+  expectedUser = id;
 }
 export async function api<T = unknown>(
   path: string,
@@ -235,6 +278,9 @@ export async function api<T = unknown>(
     method: method ?? (body === undefined ? "GET" : "POST"),
     headers: {
       "X-EnrollIQ": "1",
+      ...(expectedUser !== undefined
+        ? { "X-Workspace-User": String(expectedUser) }
+        : {}),
       ...(!upload && body !== undefined
         ? { "Content-Type": "application/json" }
         : {}),

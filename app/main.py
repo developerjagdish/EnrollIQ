@@ -12,7 +12,9 @@ from sqlalchemy import select, text
 from sqlalchemy.exc import IntegrityError
 from datetime import timedelta, timezone
 from argon2.exceptions import VerificationError
-from . import ai, records
+from . import ai, records, team
+from .access import authenticate, authorize, permit, COOKIE
+from .db import Staff, verified_actor, audit
 from .db import (
     initialize,
     Admin,
@@ -51,7 +53,7 @@ app = FastAPI(
     openapi_url=None if production else "/openapi.json",
 )
 app.add_middleware(GZipMiddleware, minimum_size=1000)
-COOKIE = "enrolliq"
+DUMMY_HASH = hasher.hash(secrets.token_urlsafe(24))
 
 
 @app.middleware("http")
@@ -105,22 +107,6 @@ attempts = defaultdict(deque)
 gate = Lock()
 
 
-def authenticate(req: Request):
-    token = req.cookies.get(COOKIE, "")
-    with Session() as db:
-        a = db.get(Admin, 1)
-        check(
-            token
-            and a.token
-            and secrets.compare_digest(a.token, digest(token))
-            and a.expires
-            and a.expires.replace(tzinfo=timezone.utc) > now(),
-            "Please sign in",
-            401,
-        )
-        return a
-
-
 @app.get("/api/session")
 def session_status(req: Request):
     if not req.cookies.get(COOKIE):
@@ -129,7 +115,12 @@ def session_status(req: Request):
         a = authenticate(req)
     except HTTPException:
         return {"authenticated": False}
-    return {"authenticated": True, "expires": a.expires.replace(tzinfo=timezone.utc)}
+    return {
+        "authenticated": True,
+        "account": team.identity(a),
+        "must_change": a.must_change,
+        "expires": a.expires.replace(tzinfo=timezone.utc),
+    }
 
 
 @app.post("/api/login")
@@ -143,19 +134,41 @@ def login(form: Login, req: Request, response: Response):
         check(len(recent) < 10, "Too many attempts. Wait a minute.", 429)
         recent.append(stamp)
     with write() as db:
-        a = db.get(Admin, 1)
+        email = form.email.strip().lower()
+        a = db.scalar(select(Admin).where(Admin.email == email)) or db.scalar(
+            select(Staff).where(Staff.email == email)
+        )
         try:
-            valid = hasher.verify(a.password, form.password.get_secret_value())
+            valid = hasher.verify(
+                a.password if a else DUMMY_HASH, form.password.get_secret_value()
+            )
         except VerificationError:
             valid = False
         check(
-            valid and a.email == form.email.strip().lower(),
+            valid
+            and a
+            and a.active
+            and (
+                not a.must_change
+                or (
+                    a.setup_until and a.setup_until.replace(tzinfo=timezone.utc) > now()
+                )
+            ),
             "Incorrect email or password",
             401,
         )
         token = secrets.token_urlsafe(32)
         a.token = digest(token)
         a.expires = now() + timedelta(hours=8)
+        if isinstance(a, Staff):
+            a.last_login = now()
+            if a.must_change:
+                a.expires = min(a.expires, a.setup_until.replace(tzinfo=timezone.utc))
+        audit(db, "Signed in", "Session", actor=a)
+    # Staff at the same campus may all share an IP. Only failures consume the quota.
+    with gate:
+        if stamp in recent:
+            recent.remove(stamp)
     response.set_cookie(
         COOKIE,
         token,
@@ -164,37 +177,53 @@ def login(form: Login, req: Request, response: Response):
         httponly=True,
         samesite="strict",
     )
-    return {"ok": True}
+    return {"ok": True, "must_change": a.must_change}
 
 
-private = APIRouter(prefix="/api", dependencies=[Depends(authenticate)])
+private = APIRouter(prefix="/api", dependencies=[Depends(authorize)])
 private.include_router(records.router)
 private.include_router(ai.router)
+private.include_router(team.router)
 
 
 @private.post("/logout")
+@permit("session")
 def logout(response: Response):
     with write() as db:
-        db.get(Admin, 1).token = None
+        a = verified_actor(db)
+        team.revoke(a)
+        audit(db, "Signed out", "Session")
     response.delete_cookie(COOKIE)
     return {"ok": True}
 
 
 @private.put("/password")
+@permit("session")
 def password(form: Password, response: Response):
     with write() as db:
-        a = db.get(Admin, 1)
+        a = verified_actor(db)
         try:
             hasher.verify(a.password, form.current.get_secret_value())
         except VerificationError:
             raise HTTPException(422, "Incorrect current password")
+        check(
+            form.current.get_secret_value() != form.new.get_secret_value(),
+            "Choose a different password",
+            422,
+        )
         a.password = hasher.hash(form.new.get_secret_value())
-        a.token = None
+        if isinstance(a, Staff):
+            a.must_change = False
+            a.setup_until = None
+            a.revision += 1
+        team.revoke(a)
+        audit(db, "Changed password", "Session")
     response.delete_cookie(COOKIE)
     return {"ok": True}
 
 
 @private.put("/settings")
+@permit("settings")
 def settings(form: Settings):
     with write() as db:
         a = db.get(Admin, 1)
@@ -203,6 +232,11 @@ def settings(form: Settings):
                 not db.scalar(select(Course.id).limit(1)),
                 "Set currency before adding courses",
             )
+        check(
+            not db.scalar(select(Staff.id).where(Staff.email == form.email.lower())),
+            "A staff member uses this email",
+        )
+        audit(db, "Updated", "Settings")
         setattr(a, ledger, form.budget)
         for k, v in form.model_dump(exclude={"budget"}).items():
             setattr(a, k, v)
@@ -211,19 +245,22 @@ def settings(form: Settings):
 
 
 @private.get("/state")
+@permit("member")
 def state():
-    # Single admin pilot. One coherent dashboard payload, no personal data in localStorage.
+    # One coherent dashboard payload, no personal data in localStorage.
     with Session() as db:
         if db.get_bind().dialect.name == "postgresql":
             db.execute(text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ"))
         else:
             db.execute(text("BEGIN"))
         a = db.get(Admin, 1)
+        user = verified_actor(db)
+        finance = user.role == "Finance"
         courses = rows(db, Course)
         enrollments = rows(db, Enrollment)
         catalog = ai.open_courses(db)
         recs = []
-        for r in rows(db, Recommendation):
+        for r in [] if finance else rows(db, Recommendation):
             result = json.loads(r.result)
             if result["course"] is not None and result["course"] not in catalog:
                 continue
@@ -237,19 +274,50 @@ def state():
                     **result,
                 )
             )
+        # Finance needs enrollment identities and balances, never the outreach roster.
+        if finance:
+            student_ids = {e.student_id for e in enrollments}
+            students = [
+                dict(
+                    id=s.id,
+                    code=s.code,
+                    name=s.name,
+                    department=s.department,
+                    email=None,
+                    phone=None,
+                    notes="",
+                    year="",
+                    semester="",
+                    interests="",
+                    previous="",
+                    consent=False,
+                )
+                for s in rows(db, Student)
+                if s.id in student_ids
+            ]
+        else:
+            students = [public(s) for s in rows(db, Student)]
         return dict(
+            **team.team_state(db, user),
             today=today(),
-            expires=a.expires.replace(tzinfo=timezone.utc),
-            profile={
-                k: getattr(a, k)
-                for k in ("name", "email", "college", "logo", "year", "currency")
-            },
-            ai=ai.stats(db, a),
-            students=[public(s) for s in rows(db, Student)],
+            expires=user.expires.replace(tzinfo=timezone.utc),
+            profile=dict(
+                name=user.name,
+                email=user.email,
+                college=a.college,
+                logo=a.logo,
+                year=a.year,
+                currency=a.currency,
+            ),
+            ai=ai.stats(db, a) if not finance else {},
+            students=students,
             courses=[dict(public(c), available=c.id in catalog) for c in courses],
-            enrollments=[public(e) for e in enrollments],
+            enrollments=[
+                dict(public(e), remarks="") if finance else public(e)
+                for e in enrollments
+            ],
             payments=[public(p) for p in rows(db, Payment)],
-            enquiries=[public(q) for q in rows(db, Enquiry)],
+            enquiries=[] if finance else [public(q) for q in rows(db, Enquiry)],
             recommendations=recs,
         )
 

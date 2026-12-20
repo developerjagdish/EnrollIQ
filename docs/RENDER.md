@@ -2,6 +2,10 @@
 
 This distribution contains a single Docker web service. It includes the compiled browser application at image build time. The database lives separately. No service, domain ownership or billing is included in this archive.
 
+## Existing deployment
+
+Follow [the college upgrade guide](TEAM.md). Keep the current Render service and PostgreSQL database. Check backups before deployment. The lead uses their current sign-in and creates staff accounts inside Team. No new environment variables are required. The remaining steps cover a fresh installation.
+
 ## 1. Prepare credentials
 
 Use a fresh private PostgreSQL database on Render or another provider such as Neon. Choose the same region as the web service where possible. Enable backups and test restoration before accepting real data. For a showcase check current free tier availability, cold starts and expiry. For ongoing use choose a persistent, backed-up plan.
@@ -24,7 +28,7 @@ Check [Mistral pricing](https://mistral.ai/pricing) for the exact model. Default
 1. Extract the ZIP. Put the contents of the EnrollIQ folder at the root of a private Git repository. Include the hidden ignore files, Dockerfile, requirements.lock, web/package-lock.json and render.yaml. Do not commit .env.
 2. In Render, choose New → Blueprint and connect the repository. Review the proposed web service. The blueprint specifies the free web instance, Docker, /api/health, testing ledger and enrolliq.cv. It does not purchase a domain or create a database. Confirm any plan or cost changes shown by Render. If a service name is already taken, choose an available name. For manual deployment, use Docker with the root Dockerfile and no custom build or start commands.
 3. Enter the values above, deploy and wait for the health check. The startup process creates the tables and first admin once. The initial password is hashed. Changes to bootstrap environment variables do not reset an existing admin.
-4. Confirm sign-in on the assigned onrender.com URL. The cookie is host-specific, so sign in again after switching domains. New logins revoke the prior session.
+4. Confirm sign-in on the assigned onrender.com URL. The cookie is host-specific, so sign in again after switching domains. New logins revoke that account’s prior session.
 
 ## 3. Point your domain at Render
 
