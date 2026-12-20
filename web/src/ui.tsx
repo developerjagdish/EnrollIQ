@@ -217,23 +217,43 @@ export function Form({
     </form>
   );
 }
-export function Tag({ value }: { value: string }) {
+export function Tag({
+  value,
+  priority,
+}: {
+  value: string;
+  priority?: boolean;
+}) {
   const color = [
     "Paid",
     "Enrolled",
     "Active",
     "Completed",
     "Interested",
-    "High",
+    "Signed in",
+    ...(priority ? [] : ["High"]),
     "Very high",
     "Open",
   ].includes(value)
     ? "green"
-    : ["Partial", "Pending", "Follow-up later", "Medium", "Upcoming"].includes(
-          value,
-        )
+    : [
+          "Partial",
+          "Setup pending",
+          "High",
+          "Pending",
+          "Follow-up later",
+          "Medium",
+          "Upcoming",
+        ].includes(value)
       ? "amber"
-      : ["Overdue", "Cancelled", "Not interested"].includes(value)
+      : [
+            "Setup expired",
+            "Urgent",
+            "Suspended",
+            "Overdue",
+            "Cancelled",
+            "Not interested",
+          ].includes(value)
         ? "red"
         : ["Contacted", "New"].includes(value)
           ? "purple"

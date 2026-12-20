@@ -12,6 +12,9 @@ import {
   Plus,
   ArrowUpRight,
   ArrowRight,
+  ClipboardList,
+  CalendarDays,
+  FileChartColumn,
 } from "lucide-react";
 import {
   AreaChart,
@@ -54,6 +57,11 @@ function Bars({
 }
 export function Dashboard() {
   const { d, x, open, go } = useApp();
+  const finance = d.me.role === "Finance";
+  const mine = d.tasks.filter(
+    (t) => t.status !== "Done" && t.assignee === d.me.id,
+  );
+  const overdue = d.tasks.filter((t) => t.status !== "Done" && t.due < d.today);
   const [period, set] = useState("6");
   const total = d.students.length,
     n = x.enrolled.size,
@@ -69,7 +77,7 @@ export function Dashboard() {
     ["Revenue collected", x.money(x.received), Wallet, "Enrollments"],
     ["Courses", count(d.courses.length), BookOpen, "Courses"],
     ["Enquiries", count(d.enquiries.length), MessagesSquare, "Enquiries"],
-    ["Conversion", pct + "%", ChartNoAxesCombined, "Students"],
+    ["Enrollment rate", pct + "%", ChartNoAxesCombined, "Students"],
     ["Pending fees", x.money(x.outstanding), Clock3, "Enrollments"],
   ];
   const months = Array.from({ length: +period }, (_, i) => {
@@ -105,24 +113,78 @@ export function Dashboard() {
     <>
       <Heading
         title="Dashboard"
-        desc="Certificate programs · All-time overview"
+        desc={
+          d.profile.college +
+          " · " +
+          (finance ? "Fee collection" : "Certificate programs") +
+          " · All time"
+        }
       >
-        <button onClick={() => open({ type: "insights" })}>
-          <Sparkles className="text-indigo-600" />
-          AI insights
-        </button>
-        <button className="primary" onClick={() => open({ type: "enroll" })}>
-          <Plus />
-          New enrollment
-        </button>
+        {!finance && (
+          <button onClick={() => open({ type: "insights" })}>
+            <Sparkles className="text-indigo-600" />
+            AI insights
+          </button>
+        )}
+        {!finance && (
+          <button className="primary" onClick={() => open({ type: "enroll" })}>
+            <Plus />
+            New enrollment
+          </button>
+        )}
+        {finance && (
+          <>
+            <button onClick={() => go("Reports")}>
+              <FileChartColumn />
+              Reports
+            </button>
+            <button
+              className="primary"
+              onClick={() => go("Enrollments", "Outstanding")}
+            >
+              Review balances <ArrowRight />
+            </button>
+          </>
+        )}
       </Heading>
       <div className="metrics">
-        {metrics.map(([k, v, Icon, page], i) => (
+        {(finance
+          ? ([
+              [
+                "Registrations",
+                count(x.live.length),
+                GraduationCap,
+                "Enrollments",
+              ],
+              ["Received", x.money(x.received), Wallet, "Enrollments"],
+              ["Outstanding", x.money(x.outstanding), Clock3, "Enrollments"],
+              [
+                "Paid in full",
+                count(x.live.filter((e) => !x.due(e)).length),
+                ChartNoAxesCombined,
+                "Enrollments",
+              ],
+            ] as typeof metrics)
+          : metrics
+        ).map(([k, v, Icon, page], i) => (
           <button
             key={k}
             className="metric"
             onClick={() =>
-              go(page, i === 2 ? "Non-enrolled" : i === 7 ? "Outstanding" : "")
+              go(
+                page,
+                finance
+                  ? i === 2
+                    ? "Outstanding"
+                    : i === 3
+                      ? "Paid"
+                      : ""
+                  : i === 2
+                    ? "Non-enrolled"
+                    : i === 7
+                      ? "Outstanding"
+                      : "",
+              )
             }
           >
             <span className={"tile a" + (i % 4)}>
@@ -134,6 +196,34 @@ export function Dashboard() {
             </span>
           </button>
         ))}
+      </div>
+      <div className="dayline">
+        <span>
+          <CalendarDays />
+          {date(d.today)}
+        </span>
+        <button onClick={() => go("Tasks", "Mine")}>
+          <ClipboardList />
+          {mine.length} assigned to me
+        </button>
+        {!!overdue.length && (
+          <button className="red" onClick={() => go("Tasks", "Overdue")}>
+            {overdue.length} overdue
+          </button>
+        )}
+        {!finance && (
+          <button onClick={() => go("Enquiries", "Due")}>
+            {x.follow.filter((q) => q.follow_up! <= d.today).length} follow-ups
+            due
+            <ArrowUpRight />
+          </button>
+        )}
+        {d.me.rights.includes("assign") && (
+          <button className="addtask" onClick={() => open({ type: "task" })}>
+            <Plus />
+            Assign task
+          </button>
+        )}
       </div>
       <div className="split">
         <Panel
@@ -198,59 +288,79 @@ export function Dashboard() {
             </ResponsiveContainer>
           </div>
         </Panel>
-        <Panel title="Enrollment split">
-          <div className="donut">
-            <ResponsiveContainer width="100%" height="100%">
-              <PieChart>
-                <Pie
-                  isAnimationActive={false}
-                  data={total ? split : [{ value: 1 }]}
-                  innerRadius={57}
-                  outerRadius={84}
-                  startAngle={90}
-                  endAngle={-270}
-                  dataKey="value"
-                  stroke="#181818"
-                  strokeWidth={2.5}
-                >
-                  <Cell fill={total ? "#9681ff" : "#e7ebf4"} />
-                  <Cell fill="#ffdf69" />
-                </Pie>
-              </PieChart>
-            </ResponsiveContainer>
-            <div>
-              <strong>{pct}%</strong>
-              <p>Enrolled</p>
+        {finance ? (
+          <Panel title="Largest outstanding balances">
+            {[...x.live]
+              .filter((e) => x.due(e) > 0)
+              .sort((a, b) => x.due(b) - x.due(a))
+              .slice(0, 4)
+              .map((e) => (
+                <div className="line" key={e.id}>
+                  <Person s={x.student(e.student_id)} />
+                  <button onClick={() => open({ type: "payment", item: e })}>
+                    {x.money(x.due(e))}
+                  </button>
+                </div>
+              ))}
+            {!x.outstanding && <p>No outstanding fees</p>}
+          </Panel>
+        ) : (
+          <Panel title="Enrollment split">
+            <div className="donut">
+              <ResponsiveContainer width="100%" height="100%">
+                <PieChart>
+                  <Pie
+                    isAnimationActive={false}
+                    data={total ? split : [{ value: 1 }]}
+                    innerRadius={57}
+                    outerRadius={84}
+                    startAngle={90}
+                    endAngle={-270}
+                    dataKey="value"
+                    stroke="#181818"
+                    strokeWidth={2.5}
+                  >
+                    <Cell fill={total ? "#9681ff" : "#e7ebf4"} />
+                    <Cell fill="#ffdf69" />
+                  </Pie>
+                </PieChart>
+              </ResponsiveContainer>
+              <div>
+                <strong>{pct}%</strong>
+                <p>Enrolled</p>
+              </div>
             </div>
-          </div>
-          <div className="legend">
-            {split.map((t) => (
-              <span key={t.name}>
-                {t.name} <b>{count(t.value)}</b>
-              </span>
-            ))}
-          </div>
-        </Panel>
+            <div className="legend">
+              {split.map((t) => (
+                <span key={t.name}>
+                  {t.name} <b>{count(t.value)}</b>
+                </span>
+              ))}
+            </div>
+          </Panel>
+        )}
       </div>
-      <button className="opportunity" onClick={() => go("AI Intelligence")}>
-        <Sparkles />
-        <span>
-          <b>
-            {top.length
-              ? count(top.length) + " high-priority matches"
-              : "Find enrollment opportunities"}
-          </b>
-          <small>
-            {top.length
-              ? "From saved all-course analyses • Review before contact"
-              : "Review interest and enquiry history with Mistral."}
-          </small>
-        </span>
-        <span>
-          Opportunity finder <ArrowRight />
-        </span>
-      </button>
-      <div className="twocol">
+      {!finance && (
+        <button className="opportunity" onClick={() => go("AI Intelligence")}>
+          <Sparkles />
+          <span>
+            <b>
+              {top.length
+                ? count(top.length) + " high-priority matches"
+                : "Find enrollment opportunities"}
+            </b>
+            <small>
+              {top.length
+                ? "From saved all-course analyses • Review before contact"
+                : "Review interest and enquiry history with Mistral."}
+            </small>
+          </span>
+          <span>
+            Opportunity finder <ArrowRight />
+          </span>
+        </button>
+      )}
+      <div className="twocol mt-5">
         <Panel title="Recent enrollments" action={link("Enrollments")}>
           {latest.map((e) => (
             <div className="line" key={e.id}>
@@ -264,23 +374,25 @@ export function Dashboard() {
           ))}
           {!latest.length && <p>No registrations yet</p>}
         </Panel>
-        <Panel title="Follow-ups" action={link("Enquiries")}>
-          {x.follow.slice(0, 5).map((q) => (
-            <div className="line" key={q.id}>
-              <Person s={x.student(q.student_id)} />
-              <span>
-                {date(q.follow_up)}
-                {q.follow_up! < d.today && (
-                  <small className="red">Overdue</small>
-                )}
-              </span>
-              <button onClick={() => open({ type: "enquiry", item: q })}>
-                Review
-              </button>
-            </div>
-          ))}
-          {!x.follow.length && <p>No scheduled follow-ups</p>}
-        </Panel>
+        {!finance && (
+          <Panel title="Follow-ups" action={link("Enquiries")}>
+            {x.follow.slice(0, 5).map((q) => (
+              <div className="line" key={q.id}>
+                <Person s={x.student(q.student_id)} />
+                <span>
+                  {date(q.follow_up)}
+                  {q.follow_up! < d.today && (
+                    <small className="red">Overdue</small>
+                  )}
+                </span>
+                <button onClick={() => open({ type: "enquiry", item: q })}>
+                  Review
+                </button>
+              </div>
+            ))}
+            {!x.follow.length && <p>No scheduled follow-ups</p>}
+          </Panel>
+        )}
         <Panel title="Registrations by course">
           <Bars items={d.courses.map((c) => [c.name, x.seats(c.id)])} />
         </Panel>
@@ -298,19 +410,23 @@ export function Dashboard() {
         <Panel title="Enrolled students by department">
           <Bars items={[...departments]} />
         </Panel>
-        <Panel title="Enquiry stages">
-          <Bars items={[...stages]} />
-        </Panel>
-        <Panel title="Recent enquiries" action={link("Enquiries")}>
-          {d.enquiries.slice(0, 5).map((q) => (
-            <div className="line" key={q.id}>
-              <Person s={x.student(q.student_id)} />
-              {x.course(q.course_id).name}
-              <Tag value={q.status} />
-            </div>
-          ))}
-          {!d.enquiries.length && <p>No enquiries yet</p>}
-        </Panel>
+        {!finance && (
+          <Panel title="Enquiry stages">
+            <Bars items={[...stages]} />
+          </Panel>
+        )}
+        {!finance && (
+          <Panel title="Recent enquiries" action={link("Enquiries")}>
+            {d.enquiries.slice(0, 5).map((q) => (
+              <div className="line" key={q.id}>
+                <Person s={x.student(q.student_id)} />
+                {x.course(q.course_id).name}
+                <Tag value={q.status} />
+              </div>
+            ))}
+            {!d.enquiries.length && <p>No enquiries yet</p>}
+          </Panel>
+        )}
       </div>
     </>
   );

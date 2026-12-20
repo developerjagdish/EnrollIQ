@@ -86,7 +86,7 @@ def walkthrough(t):
         expect(t.locator(".modal")).to_have_count(0)
 
     def login(password):
-        expect(t.locator("h1")).to_have_text("Admin sign-in")
+        expect(t.locator("h1")).to_have_text("Staff sign-in")
         fill("email", "admin@example.org")
         fill("password", password)
         click("Sign in")
@@ -221,7 +221,7 @@ def walkthrough(t):
     for width in [390, 768, 1280, 1600]:
         t.set_viewport_size({"width": width, "height": 880})
         for page in [
-            "Dashboard",
+            "Dashboard","Tasks","Reports","Team","Activity",
             "Students",
             "Courses",
             "Enrollments",
@@ -238,9 +238,9 @@ def walkthrough(t):
                 page,
             )
     click("Sign out")
-    expect(t.locator("h1")).to_have_text("Admin sign-in")
+    expect(t.locator("h1")).to_have_text("Staff sign-in")
     assert not errors, errors
-    print("Settings, password, seven views at four widths and logout passed")
+    print("Settings, password, eleven views at four widths and logout passed")
 
 
 if __name__ == "__main__":

@@ -1,9 +1,9 @@
 # EnrollIQ | Product requirements
-Version 1.1 • Single-college pilot • December 2026
+College team edition • One institution per deployment
 
 ## 1. Outcome and audience
 
-A certificate-course coordinator should be able to import a roster, see the current enrollment picture, choose a small group for Mistral analysis, review suggested outreach, log an enquiry, convert it and take a manual payment in one workspace. A college administrator uses the same account type. No student-facing account is required.
+A certificate-course coordinator should be able to import a roster, see the current enrollment picture, choose a small group for Mistral analysis, review suggested outreach, log an enquiry, convert it and take a manual payment in one workspace. The lead manages access, a manager coordinates work, Admissions handles interest and Finance records receipts. No student-facing account is required.
 
 **Success scenario** — Starting with the synthetic roster, select 25 eligible students, generate ranked suggestions, inspect a reason, draft a message, schedule a follow-up and convert one student. Record a partial payment. The dashboard must reflect one more enrolled person, the payment amount and the unpaid balance. No outbound communication happens automatically.
 
@@ -23,9 +23,18 @@ A certificate-course coordinator should be able to import a roster, see the curr
 | R10 | Settings | Edit college name, logo URL, academic year label, currency display and admin profile. Show configured model, key availability, budget, estimated consumption, request and token counts and batch size. Keep secrets server-side. |
 | R11 | Delivery | Provide reproducible setup instructions, Render configuration, opt-in synthetic data, automated test source and a manual acceptance plan. Verify builds, API and browser workflows locally. The owner deploys to Render. |
 
+## Team requirements
+
+| ID | Area | Acceptance criteria |
+|---|---|---|
+| R12 | Staff | Preserve lead access on upgrade. The lead can provision Manager, Admissions and Finance accounts, reset temporary passwords, revoke sessions and suspend or restore staff. Enforce [the role matrix](TEAM.md) at the API. |
+| R13 | Tasks | The lead and managers can assign tasks and deadlines. Staff see their own work and can update progress. Reject stale edits. |
+| R14 | Activity | The lead can filter and page through actor, action, resource and time for recorded events. |
+| R15 | Reports | Filter by date joined, department and course. Count unique students, group registrations and calculate balances. Allow CSV export and printing. |
+
 ## 3. Operating rules
 
-- Single college and single admin role. Academic year is a display label. Metrics cover all stored records unless a chart or list states otherwise. Dates use the server's configured calendar, UTC by default.
+- One lead, three staff roles and one concurrent session per account. Academic year is a display label. Metrics cover all stored records unless a chart or list states otherwise. Dates use the server's configured calendar, UTC by default.
 - A learner with at least one non-cancelled registration, including completed study, counts once as enrolled. Conversion is this headcount divided by roster size. A student can take multiple courses. One course record represents one intake. Completed registrations still use a place. Cancelled registrations are excluded from seat and balance calculations.
 - A course is open when active, before or on its optional registration deadline and end date, with space left. The college verifies prerequisites manually. Price changes affect new sales only. Use two-decimal amounts, one ledger currency and no FX conversion. Outstanding equals snapshot price less discount and recorded payments. Payments are append-only. Refunds and payment reversals are outside this release.
 - Enquiry stages are new, contacted, interested, follow-up later, no response, not interested and enrolled. A follow-up is overdue before today if still open. Enrolled is assigned by conversion. A declined course is excluded from targeted recommendations. Contact permission defaults to off and can be withdrawn.
@@ -42,10 +51,10 @@ Track testing and showcase as separate ledgers, each with a maximum estimated US
 
 React and TypeScript with Vite, Tailwind, Lucide and Recharts. FastAPI, SQLAlchemy, PostgreSQL, OpenPyXL and a single same-origin Render service. SQLite is allowed for local development. Use reusable accessible controls, clear loading and error states, responsive navigation, searchable tables, explicit destructive confirmations and a Neubrutalist visual system with dark outlines, paper backgrounds, saturated pastels and bold display type.
 
-Core data consists of administrators, students, courses, enrollments, payments, enquiries, recommendations and usage, plus persistent settings as needed. Use database constraints and serialized writes for contested resources. Keep production credentials out of browser code, logs and source. Back up PostgreSQL before real use.
+Core data consists of a lead, staff, tasks, activity, students, courses, enrollments, payments, enquiries, recommendations and usage, plus persistent settings as needed. Use database constraints and serialized writes for contested resources. Keep production credentials out of browser code, logs and source. Back up PostgreSQL before real use.
 
 ## 6. Pilot and release gates
 
 Provide optional fictional data with 5,000 students, 850 enrolled learners, 12 courses and 250 enquiries. The release checklist covers the full journey, authorization, malformed imports, concurrent seat and payment attempts, unavailable AI, estimate caps, responsive layout and PostgreSQL persistence. Run mock-based tests before any separately approved live API use. Confirm current prices, provider privacy terms, college consent policy and hosting configuration before using real records.
 
-Deferred features include automated campaigns, online payments, refunds, certificates, attendance, multi-college access, custom roles, public pages, autonomous agents, forecast models and optional Kanban. No production launch or live API spending is part of this programming handoff.
+Deferred features include automated campaigns, online payments, refunds, certificates, attendance, multi-college access, custom roles, public pages, autonomous agents, forecast models and custom task stages. No production launch or live API spending is part of this programming handoff.

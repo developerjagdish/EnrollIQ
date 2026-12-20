@@ -1,4 +1,25 @@
-# Release 1.1 verification • 13 December 2026
+# College team edition verification
+
+All data for this run was synthetic. The tests used disposable local databases and a simulated Mistral provider.
+
+| Check | Result |
+|---|---|
+| Backend on SQLite and PostgreSQL 16.16 | 45 passed on each engine. One test-client deprecation warning on each run. |
+| Upgrade | Started from the original table set with a signed-in administrator and student record. Reinitialization preserved access and roster data. |
+| Permissions | Tested account and task conflicts, lead-only actions, role-specific API data, temporary password expiry, cross-account requests, suspension, reset and revocation. |
+| Frontend | 6 Node tests passed. TypeScript and Vite production build passed. |
+| Browser on SQLite and PostgreSQL | Both the original workflow and two-account scenario passed on both engines. Covered staff onboarding, role change, task handoff and remote sign-out in independent browser contexts. |
+| Display and reporting | Checked 11 views at four widths. Additional synthetic 5,000-person run covered Dashboard, Tasks, Team, Activity and Reports at 360, 390, 768, 1024 and 1366 px. Checked a nonempty CSV and generated a browser print PDF. |
+| Production mode | Ran the built client with Uvicorn and local TLS against PostgreSQL. Health, HSTS, Secure, HttpOnly and SameSite cookie flags, login, staff persistence through restart and same-account session replacement passed. |
+| Docker image | The local Docker host exhausted disk space extracting a base image. This version still needs a successful container build and a smoke test on the target service. |
+
+See [TEAM.md](TEAM.md) for deployment and rollback checks. No production database, external AI credits or live service were used.
+
+---
+
+## Historical results for release 1.1
+
+The following checks describe the earlier single-account release only.
 
 ## Results
 
@@ -27,6 +48,7 @@ Follow README.md for Python 3.12, Node 24, frontend build and the default test r
 ```sh
 python -m pytest -q
 python -m tests.browser
+python -m tests.team_browser
 ```
 
 The scripts create and remove a unique temporary database and do not use DATABASE_URL for testing. Never use a production server for the test instance. The browser script requires Playwright and Chromium. No real API credentials are needed.

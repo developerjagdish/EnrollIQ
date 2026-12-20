@@ -1,6 +1,6 @@
 # Administration and technical guide
 
-For launch instructions see [RENDER.md](RENDER.md). For current results see [VERIFICATION.md](VERIFICATION.md).
+See [TEAM.md](TEAM.md) for upgrades, account permissions and rollback. For launch instructions see [RENDER.md](RENDER.md). For current results see [VERIFICATION.md](VERIFICATION.md).
 
 ## Setup and deployment
 
@@ -34,7 +34,7 @@ For launch instructions see [RENDER.md](RENDER.md). For current results see [VER
 
 ## Integration contract
 
-The frontend and API use the same origin. The browser submits X-EnrollIQ with value 1 on mutations, including login. The server does not enable cross-origin reads. The authenticated token is an opaque random HttpOnly SameSite Strict cookie with an eight-hour lifetime and a server-side SHA-256 digest. Login allows ten attempts per minute per observed client IP in one process. Check proxy IP handling before exposing real data. The client downloads an authenticated snapshot after login and mutations, derives reports in memory and uses hash routes. No roster is intentionally persisted to browser storage.
+The frontend and API use the same origin. The browser submits X-EnrollIQ with value 1 on mutations, including login. The server does not enable cross-origin reads. The authenticated token is an opaque random HttpOnly SameSite Strict cookie with an eight-hour lifetime and a server-side SHA-256 digest. Login limits failed and in-flight attempts to ten per minute per observed client IP in one process. Check proxy IP handling before exposing real data. The client downloads an authenticated snapshot after login and mutations, derives reports in memory and uses hash routes. No roster is intentionally persisted to browser storage.
 
 All paths below start with /api. JSON is the default. Request fields are defined in app/forms.py and app/ai.py. Examples for a new intake and an enrollment follow the route table.
 
@@ -44,7 +44,13 @@ All paths below start with /api. JSON is the default. Request fields are defined
 | POST /ai/connection | Verify account and model availability without generating text. |
 | GET /health | Public DB ping |
 | POST /login, POST /logout | Login takes email and password. Logout revokes the current server session. |
-| GET /state | Profile, UTC date, AI summary, full roster, courses, registrations, payments, enquiries and saved suggestions. No raw provider keys or password hashes. |
+| GET /state | Role-scoped snapshot, account and permissions. See TEAM.md for field visibility. |
+| GET /work | A smaller snapshot of the current account, visible team and assigned work. |
+| POST /team, PUT /team/{id} | Lead creates or updates staff. Use the current revision for updates. |
+| POST /team/{id}/reset, POST /team/{id}/revoke | Set a temporary password with the current revision or revoke a staff session. |
+| POST /tasks, PUT /tasks/{id} | Lead and Manager assign or edit work. Include revision on edit. |
+| PUT /tasks/{id}/progress | Update status with current revision. Checks assignment and role. |
+| GET /activity | Lead event history. Optional actor, resource and before filters. Pages hold 50 events. |
 | PUT /settings, PUT /password | Replace settings. Password change requires current and new and signs out. |
 | POST /students, PUT or DELETE /students/{id} | Create, replace or remove a student. Linked history blocks removal. |
 | POST /import | Multipart form field file. Returns added count and row errors. |
@@ -79,4 +85,4 @@ These are application estimates. Model alias changes, rate changes, provider fee
 
 ## Intentional pilot limits
 
-Single administrator, one session, eight tables with settings on admins, client-side filtering of a full snapshot and a short global write lock. The initial schema has no migration history, immutable audit trail, self-service password recovery, backup jobs or automated retention purge. There is no payment gateway, outreach scheduler, email transport, public portal, predictive training or continuous model monitoring. Dashboard department and enquiry breakdowns use horizontal bars. Reusable controls use Tailwind and Radix dialogs directly. Before expanding access, plan server pagination, role-based access, privacy review, audit and recovery procedures. Validate the app on real infrastructure before production.
+One lead with separate staff accounts, client-side filtering of role-scoped data and a short global write lock. The initial schema has no migration history, immutable audit trail, self-service password recovery, backup jobs or automated retention purge. There is no payment gateway, outreach scheduler, email transport, public portal, predictive training or continuous model monitoring. Dashboard department and enquiry breakdowns use horizontal bars. Reusable controls use Tailwind and Radix dialogs directly. Before expanding access, plan roster pagination, privacy review, audit and recovery procedures. Validate the app on real infrastructure before production.

@@ -2,6 +2,8 @@ import os, hashlib
 from pydantic import EmailStr, TypeAdapter
 from datetime import date, datetime, timezone
 from contextlib import contextmanager
+from contextvars import ContextVar
+from fastapi import HTTPException
 from dotenv import load_dotenv
 from argon2 import PasswordHasher
 from sqlalchemy import (
@@ -63,6 +65,9 @@ class Base(DeclarativeBase):
 
 class Admin(Base):
     __tablename__ = "admins"
+    role = "Lead"
+    active = True
+    must_change = False
     email: Mapped[str] = col(unique=True)
     name: Mapped[str] = col(default="Administrator")
     password: Mapped[str]
@@ -75,6 +80,87 @@ class Admin(Base):
     testing: Mapped[int] = col(default=1000)
     showcase: Mapped[int] = col(default=1000)
     batch: Mapped[int] = col(default=5)
+
+
+class Staff(Base):
+    __tablename__ = "staff"
+    email: Mapped[str] = col(unique=True)
+    name: Mapped[str]
+    role: Mapped[str]
+    password: Mapped[str]
+    active: Mapped[bool] = col(default=True)
+    must_change: Mapped[bool] = col(default=True)
+    token: Mapped[str | None] = col(unique=True)
+    expires: Mapped[datetime | None] = col(DateTime(timezone=True))
+    setup_until: Mapped[datetime | None] = col(DateTime(timezone=True))
+    last_login: Mapped[datetime | None] = col(DateTime(timezone=True))
+    revision: Mapped[int] = col(default=1)
+    __table_args__ = (CheckConstraint("role IN ('Manager', 'Admissions', 'Finance')"),)
+
+
+class Task(Base):
+    __tablename__ = "work_items"
+    title: Mapped[str]
+    notes: Mapped[str] = col(default="")
+    assignee: Mapped[int | None] = col(ForeignKey("staff.id"))  # NULL = lead
+    due: Mapped[date]
+    priority: Mapped[str]
+    status: Mapped[str] = col(default="To do")
+    revision: Mapped[int] = col(default=1)
+    updated: Mapped[datetime] = col(DateTime(timezone=True), default=now, onupdate=now)
+
+
+class Activity(Base):
+    __tablename__ = "activity"
+    actor_id: Mapped[int]  # 0 identifies the existing lead
+    actor: Mapped[str]
+    role: Mapped[str]
+    action: Mapped[str]
+    resource: Mapped[str]
+    reference: Mapped[str]
+    created: Mapped[datetime] = col(DateTime(timezone=True), default=now)
+
+
+current_user: ContextVar[Admin | Staff | None] = ContextVar(
+    "current_user", default=None
+)
+
+
+def identity(user):
+    return 0 if isinstance(user, Admin) else user.id
+
+
+def audit(db, action, resource, reference="", actor=None):
+    user = actor or current_user.get()
+    if user is not None:
+        db.add(
+            Activity(
+                actor_id=identity(user),
+                actor=user.name,
+                role=user.role,
+                action=action,
+                resource=resource,
+                reference=str(reference),
+            )
+        )
+
+
+def verified_actor(db):
+    """Revalidate under the write lock or the read snapshot after queueing."""
+    user = current_user.get()
+    if not user:
+        raise HTTPException(401, "Please sign in")
+    live = db.get(type(user), user.id)
+    if not (
+        live
+        and live.active
+        and live.token
+        and live.token == user.token
+        and live.expires
+        and live.expires.replace(tzinfo=timezone.utc) > now()
+    ):
+        raise HTTPException(401, "Session ended. Please sign in again.")
+    return live
 
 
 class Student(Base):
@@ -172,13 +258,15 @@ class Usage(Base):
 
 
 @contextmanager
-def write():
+def write(*, settle_usage=False):
     """Serialize short writes through the singleton admin row. Never wait for AI here."""
     with Session.begin() as db:
         if engine.dialect.name == "sqlite":
             db.execute(text("BEGIN IMMEDIATE"))
         else:
             db.scalar(select(Admin.id).where(Admin.id == 1).with_for_update())
+        if current_user.get() and not settle_usage:
+            verified_actor(db)
         yield db
 
 

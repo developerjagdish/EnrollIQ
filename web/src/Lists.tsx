@@ -12,6 +12,7 @@ import {
 import { Grid, Filter, Heading, SearchBox, Person, Tag, Panel } from "./ui";
 import {
   useApp,
+  useCan,
   Student,
   Course,
   Enrollment,
@@ -38,6 +39,7 @@ export const headers = [
 export const unique = (values: string[]) =>
   Array.from(new Set(values.filter(Boolean))).sort();
 export function Students() {
+  const can = useCan();
   const { d, x, open, selected, select, go, notify } = useApp();
   const [q, search] = useState(""),
     [dep, dept] = useState(""),
@@ -202,20 +204,22 @@ export function Students() {
                   >
                     <Pencil />
                   </button>
-                  <button
-                    className="icon"
-                    aria-label="Delete student"
-                    onClick={() =>
-                      open({
-                        type: "delete",
-                        resource: "students",
-                        id: s.id,
-                        name: s.name,
-                      })
-                    }
-                  >
-                    <Trash2 />
-                  </button>
+                  {can("delete") && (
+                    <button
+                      className="icon"
+                      aria-label="Delete student"
+                      onClick={() =>
+                        open({
+                          type: "delete",
+                          resource: "students",
+                          id: s.id,
+                          name: s.name,
+                        })
+                      }
+                    >
+                      <Trash2 />
+                    </button>
+                  )}
                 </div>
               ),
             ],
@@ -226,6 +230,7 @@ export function Students() {
   );
 }
 export function Courses() {
+  const can = useCan();
   const { d, x, open } = useApp();
   const [q, search] = useState(""),
     [status, set] = useState("");
@@ -240,10 +245,12 @@ export function Courses() {
         title="Courses"
         desc="Manage fees, seat limits and registration windows."
       >
-        <button className="primary" onClick={() => open({ type: "course" })}>
-          <Plus />
-          Add course
-        </button>
+        {can("catalog") && (
+          <button className="primary" onClick={() => open({ type: "course" })}>
+            <Plus />
+            Add course
+          </button>
+        )}
       </Heading>
       <div className="tools mb-5">
         <SearchBox value={q} set={search} hint="Search the catalog" />
@@ -281,27 +288,31 @@ export function Courses() {
                 View course
                 <ArrowUpRight />
               </button>
-              <button
-                aria-label="Edit course"
-                className="icon"
-                onClick={() => open({ type: "course", item: c })}
-              >
-                <Pencil />
-              </button>
-              <button
-                className="icon"
-                aria-label="Delete course"
-                onClick={() =>
-                  open({
-                    type: "delete",
-                    resource: "courses",
-                    id: c.id,
-                    name: c.name,
-                  })
-                }
-              >
-                <Trash2 />
-              </button>
+              {can("catalog") && (
+                <button
+                  aria-label="Edit course"
+                  className="icon"
+                  onClick={() => open({ type: "course", item: c })}
+                >
+                  <Pencil />
+                </button>
+              )}
+              {can("delete") && (
+                <button
+                  className="icon"
+                  aria-label="Delete course"
+                  onClick={() =>
+                    open({
+                      type: "delete",
+                      resource: "courses",
+                      id: c.id,
+                      name: c.name,
+                    })
+                  }
+                >
+                  <Trash2 />
+                </button>
+              )}
             </div>
           </Panel>
         ))}
@@ -318,6 +329,7 @@ export function EnrollmentTable({
   reset?: string;
 }) {
   const { x, open } = useApp();
+  const can = useCan();
   return (
     <Grid<Enrollment>
       rows={rows}
@@ -355,7 +367,7 @@ export function EnrollmentTable({
               <button onClick={() => open({ type: "registration", item: e })}>
                 Details
               </button>
-              {x.due(e) > 0 && (
+              {can("finance") && x.due(e) > 0 && (
                 <button
                   className="link"
                   onClick={() => open({ type: "payment", item: e })}
@@ -371,11 +383,10 @@ export function EnrollmentTable({
   );
 }
 export function Enrollments() {
+  const can = useCan();
   const { d, x, open } = useApp();
   const [q, search] = useState(""),
-    [payment, set] = useState(
-      useApp().initialFilter === "Outstanding" ? "Outstanding" : "",
-    ),
+    [payment, set] = useState(useApp().initialFilter),
     [course, filter] = useState("");
   const rows = d.enrollments.filter(
     (e) =>
@@ -436,10 +447,12 @@ export function Enrollments() {
           <Download />
           Export
         </button>
-        <button className="primary" onClick={() => open({ type: "enroll" })}>
-          <Plus />
-          New enrollment
-        </button>
+        {can("register") && (
+          <button className="primary" onClick={() => open({ type: "enroll" })}>
+            <Plus />
+            New enrollment
+          </button>
+        )}
       </Heading>
       <div className="panel listpanel">
         <div className="tools">
@@ -550,7 +563,7 @@ export function Enquiries() {
   const { d, x, open } = useApp();
   const [q, search] = useState(""),
     [status, set] = useState(""),
-    [due, toggle] = useState(false);
+    [due, toggle] = useState(useApp().initialFilter === "Due");
   const rows = (
     due ? x.follow.filter((e) => e.follow_up! <= d.today) : d.enquiries
   ).filter(
